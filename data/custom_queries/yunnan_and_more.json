@@ -1,0 +1,116 @@
+[
+  {
+    "id": "test_001",
+    "query": "帮我规划7月15日到7月20日去云南旅行，总预算8000元，从北京出发，喜欢自然风光，不吃辣",
+    "expected_destination": "云南",
+    "expected_duration": 5,
+    "expected_budget": 8000,
+    "expected_constraints": {
+      "dietary_restrictions": ["辣"],
+      "travel_style": "normal"
+    },
+    "difficulty": "medium"
+  },
+  {
+    "id": "test_002",
+    "query": "3天时间去上海，预算3000元，想要住3星以上酒店",
+    "expected_destination": "上海",
+    "expected_duration": 3,
+    "expected_budget": 3000,
+    "expected_constraints": {
+      "hotel_star": 3
+    },
+    "difficulty": "easy"
+  },
+  {
+    "id": "test_003",
+    "query": "带父母去西藏旅行7天，总预算15000元，不赶行程，需要高铁出行",
+    "expected_destination": "西藏",
+    "expected_duration": 7,
+    "expected_budget": 15000,
+    "expected_constraints": {
+      "transport_preference": "train",
+      "travel_style": "relaxed"
+    },
+    "difficulty": "hard"
+  },
+  {
+    "id": "test_004",
+    "query": "周末2天去广州，预算2000元，吃货，喜欢粤菜",
+    "expected_destination": "广州",
+    "expected_duration": 2,
+    "expected_budget": 2000,
+    "expected_constraints": {
+      "travel_style": "foodie"
+    },
+    "difficulty": "easy"
+  },
+  {
+    "id": "test_005",
+    "query": "去杭州3天，预算4000元，想要住4星酒店，不吃辣",
+    "expected_destination": "杭州",
+    "expected_duration": 3,
+    "expected_budget": 4000,
+    "expected_constraints": {
+      "hotel_star": 4,
+      "dietary_restrictions": ["辣"]
+    },
+    "difficulty": "medium"
+  },
+  {
+    "id": "test_006",
+    "query": "带家人去成都玩4天，预算6000元，孩子喜欢大熊猫，不吃火锅",
+    "expected_destination": "成都",
+    "expected_duration": 4,
+    "expected_budget": 6000,
+    "expected_constraints": {
+      "dietary_restrictions": ["火锅"],
+      "travel_style": "family"
+    },
+    "difficulty": "medium"
+  },
+  {
+    "id": "test_007",
+    "query": "去西安自助游5天，预算5000元，喜欢历史文化古迹，穷游风格",
+    "expected_destination": "西安",
+    "expected_duration": 5,
+    "expected_budget": 5000,
+    "expected_constraints": {
+      "travel_style": "budget"
+    },
+    "difficulty": "medium"
+  },
+  {
+    "id": "test_008",
+    "query": "2天时间从上海去黄山，预算1500元，要住山顶酒店看日出",
+    "expected_destination": "黄山",
+    "expected_duration": 2,
+    "expected_budget": 1500,
+    "expected_constraints": {
+      "travel_style": "normal"
+    },
+    "difficulty": "easy"
+  },
+  {
+    "id": "test_009",
+    "query": "去重庆4天，预算5500元，火锅爱好者，要住江景酒店",
+    "expected_destination": "重庆",
+    "expected_duration": 4,
+    "expected_budget": 5500,
+    "expected_constraints": {
+      "travel_style": "luxury"
+    },
+    "difficulty": "medium"
+  },
+  {
+    "id": "test_010",
+    "query": "去凤凰古城3天，预算2500元，想体验古城夜景，穷游",
+    "expected_destination": "凤凰",
+    "expected_duration": 3,
+    "expected_budget": 2500,
+    "expected_constraints": {
+      "travel_style": "budget"
+    },
+    "difficulty": "easy"
+  }
+]

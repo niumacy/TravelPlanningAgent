@@ -1,0 +1,24 @@
+# Core dependencies
+openai>=1.0.0
+tiktoken
+anthropic
+dashscope
+pandas
+numpy
+python-dotenv
+
+# Agent framework
+# qwen-agent  # 来自 Qwen-Agent 官方仓库
+
+# Web interface
+streamlit>=1.28.0
+plotly>=5.18.0
+
+# Testing
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+pytest-cov>=4.1.0
+
+# Utilities
+requests>=2.31.0
+tenacity>=8.2.0

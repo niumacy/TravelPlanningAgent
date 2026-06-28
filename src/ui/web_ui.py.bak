@@ -1,0 +1,505 @@
+"""Streamlit Web 界面：提供可视化交互体验。
+
+启动方式：
+    python -m src --web            # 默认端口 7860
+    python -m src --web --port X   # 自定义端口
+
+特性：
+    1. API Key 自动从 .env 读取，Agent 启动时自动初始化
+    2. 三标签页：新规划 / 行程详情 / 推理链路
+    3. 侧边栏实时显示预算分布（Plotly 饼图）
+    4. 完整 ReAct 推理链路可视化
+"""
+
+from __future__ import annotations
+
+import sys
+import json
+import time
+from pathlib import Path
+from datetime import datetime
+
+# 确保 src 在 path 中
+PROJECT_ROOT = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+# ── Streamlit 页面配置（必须在第一次 import streamlit 时设置） ──────────
+import streamlit as st
+
+st.set_page_config(
+    page_title="TravelAgent - 智能差旅规划",
+    page_icon="✈️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+    menu_items={
+        "About": "TravelAgent 是基于多 Agent 协作的智能差旅规划系统，"
+                 "支持 ReAct 推理、预算管理、约束验证和动态调整。",
+        "Get Help": None,
+        "Report a bug": None,
+    },
+)
+
+# 设置主主题色（与 __main__.py 启动参数保持一致）
+st.markdown(
+    """
+    <style>
+        .stProgress > div > div > div > div {
+            background-color: #FF6B6B;
+        }
+        .main .block-container {
+            padding-top: 2rem;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+from src.config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEFAULT_MODEL
+from src.enhanced_agent import EnhancedTravelAgent
+from src.api_client import APIClient
+
+
+# ── 工具函数 ──────────────────────────────────────────────────────────
+def _build_llm_wrapper(api_client: APIClient, model: str) -> object:
+    """构造一个仅暴露 .chat(messages) 接口的轻量包装，让 EnhancedTravelAgent 适配。"""
+
+    class _LLMWrapper:
+        def chat(self, messages, **kwargs):
+            return api_client.chat(
+                model=model, messages=messages, **kwargs
+            )
+
+    return _LLMWrapper()
+
+
+@st.cache_resource(show_spinner="🤖 正在初始化 Agent ...")
+def _init_agent(api_key: str, base_url: str, model: str) -> EnhancedTravelAgent:
+    """缓存式 Agent 初始化：避免每次按钮点击都重新加载。
+
+    使用 st.cache_resource 而非 session_state，确保：
+      - 整个进程生命周期内只创建一次 LLM Client
+      - 浏览器刷新不会重建（Streamlit 重新执行脚本时复用缓存）
+    """
+    if not api_key:
+        raise ValueError("API Key 为空，请在侧边栏填入或配置 .env 文件")
+
+    api_client = APIClient(
+        api_key=api_key,
+        base_url=base_url,
+        model=model,
+    )
+    llm_wrapper = _build_llm_wrapper(api_client, model)
+    # 注意：EnhancedTravelAgent.__init__ 的第一个参数叫 llm_model，
+    # 不能用 llm= 否则会报 "got an unexpected keyword argument 'llm'"。
+    return EnhancedTravelAgent(llm_model=llm_wrapper)
+
+
+def _init_state() -> None:
+    """初始化 Streamlit session_state。"""
+    st.session_state.setdefault("messages", [])
+    st.session_state.setdefault("current_plan", None)
+    st.session_state.setdefault("planning_done", False)
+    st.session_state.setdefault("user_input_draft", "")
+
+
+# ── Session State 初始化 ───────────────────────────────────────────
+_init_state()
+
+
+# ── 侧边栏 ────────────────────────────────────────────────────────
+with st.sidebar:
+    st.title("⚙️ 配置面板")
+
+    # 从 .env 自动读取的 API Key（不可编辑展示）
+    env_key_available = bool(DEEPSEEK_API_KEY)
+    if env_key_available:
+        masked = DEEPSEEK_API_KEY[:7] + "..." + DEEPSEEK_API_KEY[-4:]
+        st.success(f"✅ 已从 `.env` 自动读取 API Key\n\n`{masked}`")
+    else:
+        st.error("❌ 未检测到 .env 中的 DEEPSEEK_API_KEY，请在下方手动输入")
+
+    # 可选：用户覆盖 API Key
+    api_key_override = st.text_input(
+        "🔑 API Key（可选，留空使用 .env 配置）",
+        value="",
+        type="password",
+        help="如不填则使用 .env 中的 DEEPSEEK_API_KEY",
+    )
+    api_key_in_use = api_key_override.strip() or DEEPSEEK_API_KEY
+
+    # 模型选择
+    model_choice = st.selectbox(
+        "🤖 选择模型",
+        options=["deepseek-chat", "deepseek-reasoner"],
+        index=0,
+        help="deepseek-reasoner 推理更慢但更准",
+    )
+
+    st.divider()
+
+    # 当前会话状态
+    st.markdown("### 📊 当前状态")
+    agent_status = "✅ 就绪" if st.session_state.get("agent_ready") else "⏸️ 未初始化"
+    plan_status = (
+        "✅ 已生成"
+        if st.session_state.get("current_plan") is not None
+        else "⏸️ 待生成"
+    )
+    st.markdown(f"- **Agent**: {agent_status}")
+    st.markdown(f"- **当前行程**: {plan_status}")
+    st.markdown(f"- **对话轮数**: {len(st.session_state.messages) // 2}")
+
+    # 重置按钮
+    if st.button("🔄 重置所有状态", use_container_width=True):
+        for key in list(st.session_state.keys()):
+            del st.session_state[key]
+        st.cache_resource.clear()
+        st.rerun()
+
+    st.divider()
+    st.caption("💡 第一次输入需求会自动初始化 Agent")
+
+
+# ── 主标题 + 状态横幅 ────────────────────────────────────────────
+st.title("✈️ TravelAgent — 智能差旅规划助手")
+st.markdown(
+    "基于大模型的 **多 Agent 协作** + **ReAct 推理** + **预算管理** + **动态调整** 差旅规划系统"
+)
+
+# 状态横幅
+if not env_key_available and not api_key_override:
+    st.error(
+        "⚠️ **未配置 API Key**\n\n"
+        "请在 `项目根目录/.env` 文件中配置 `DEEPSEEK_API_KEY`，或在左侧输入。"
+    )
+else:
+    api_source = "用户输入" if api_key_override else ".env 自动加载"
+    st.info(
+        f"🤖 **当前配置**：模型 = `{model_choice}` · API Key 来源 = {api_source}"
+    )
+
+
+# ── Agent 自动初始化 ─────────────────────────────────────────────
+# 触发条件：API Key 存在 + 尚未初始化
+if api_key_in_use and not st.session_state.get("agent_ready", False):
+    try:
+        with st.spinner("🚀 正在初始化 Agent ..."):
+            agent = _init_agent(api_key_in_use, DEEPSEEK_BASE_URL, model_choice)
+        st.session_state.agent = agent
+        st.session_state.agent_ready = True
+        st.session_state.api_key_in_use = api_key_in_use
+        st.session_state.model_in_use = model_choice
+        st.success(f"✅ Agent 已就绪（模型: `{model_choice}`）")
+    except Exception as e:
+        st.error(f"❌ Agent 初始化失败: {e}")
+        st.session_state.agent_ready = False
+
+# 检查 API Key 或模型是否变化，是则重建 Agent
+elif api_key_in_use and st.session_state.get("agent_ready", False):
+    if (
+        st.session_state.get("api_key_in_use") != api_key_in_use
+        or st.session_state.get("model_in_use") != model_choice
+    ):
+        st.cache_resource.clear()
+        st.session_state.agent_ready = False
+        st.rerun()
+
+
+# ── 选项卡 ──────────────────────────────────────────────────────
+tab_plan, tab_detail, tab_trace = st.tabs(
+    ["📝 新规划", "📋 行程详情", "🧠 推理链路"]
+)
+
+
+# ── Tab 1: 新规划 ───────────────────────────────────────────────
+with tab_plan:
+    st.subheader("✍️ 输入您的旅行需求")
+
+    user_input = st.text_area(
+        "旅行需求",
+        value=st.session_state.get("user_input_draft", ""),
+        placeholder=(
+            "示例：帮我规划7月15日到7月20日去云南旅行，总预算8000元，"
+            "从北京出发，喜欢自然风光，不吃辣"
+        ),
+        height=140,
+        label_visibility="collapsed",
+        key="user_input_widget",
+    )
+    st.session_state.user_input_draft = user_input
+
+    col1, col2, col3 = st.columns([1, 1, 2])
+    with col1:
+        submitted = st.button(
+            "🚀 开始规划", type="primary", use_container_width=True
+        )
+    with col2:
+        clear_btn = st.button("🗑️ 清空", use_container_width=True)
+
+    if clear_btn:
+        st.session_state.messages = []
+        st.session_state.current_plan = None
+        st.session_state.planning_done = False
+        st.session_state.user_input_draft = ""
+        st.rerun()
+
+    if submitted and user_input:
+        if not st.session_state.get("agent_ready", False):
+            st.warning("⚠️ 请先配置 API Key 并等待 Agent 初始化完成")
+        else:
+            with st.spinner("🧠 Agent 正在规划行程，请稍候（首次约 10–20 秒）..."):
+                start_time = time.time()
+                try:
+                    plan = st.session_state.agent.plan(user_input)
+                    elapsed = time.time() - start_time
+
+                    st.session_state.current_plan = plan
+                    st.session_state.planning_done = True
+                    st.session_state.messages.append({
+                        "role": "user",
+                        "content": user_input,
+                        "timestamp": datetime.now().strftime("%H:%M:%S"),
+                    })
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": (
+                            f"✅ 规划完成！耗时 {elapsed:.1f}s，"
+                            f"总花费 ¥{plan.get('total_cost', 0):.0f}"
+                        ),
+                        "timestamp": datetime.now().strftime("%H:%M:%S"),
+                    })
+                    st.success(
+                        f"✅ 规划完成！耗时 {elapsed:.1f}s — "
+                        f"切到「📋 行程详情」或「🧠 推理链路」查看结果"
+                    )
+                except Exception as e:
+                    st.error(f"❌ 规划失败: {e}")
+                    with st.expander("查看错误详情"):
+                        st.exception(e)
+
+    # 对话历史展示
+    if st.session_state.messages:
+        st.divider()
+        st.subheader("💬 对话历史")
+        for msg in st.session_state.messages:
+            if msg["role"] == "user":
+                with st.chat_message("user", avatar="👤"):
+                    st.markdown(f"**[{msg.get('timestamp','')}] {msg['content']}")
+            else:
+                with st.chat_message("assistant", avatar="🤖"):
+                    st.markdown(f"**[{msg.get('timestamp','')}] {msg['content']}")
+
+
+# ── Tab 2: 行程详情 ──────────────────────────────────────────────
+with tab_detail:
+    if st.session_state.current_plan:
+        plan = st.session_state.current_plan
+        itinerary = plan.get("itinerary", [])
+        budget_summary = plan.get("budget_summary", {})
+        constraint_check = plan.get("constraint_check", {})
+
+        # 概览指标
+        col1, col2, col3, col4 = st.columns(4)
+        with col1:
+            st.metric("旅行天数", f"{len(itinerary)} 天")
+        with col2:
+            st.metric("总花费", f"¥{plan.get('total_cost', 0):.0f}")
+        with col3:
+            remaining = (
+                budget_summary.get("total_budget", 0)
+                - plan.get("total_cost", 0)
+            )
+            st.metric("预算余额", f"¥{remaining:.0f}")
+        with col4:
+            util = budget_summary.get("utilization_pct", 0)
+            st.metric("预算使用率", f"{util:.1f}%")
+
+        st.divider()
+
+        # 每日行程
+        for day_plan in itinerary:
+            status_icon = "🔄" if day_plan.get("status") == "replanned" else "📅"
+            with st.expander(
+                f"{status_icon} **第 {day_plan['day']} 天 — {day_plan.get('date', '')}**",
+                expanded=True,
+            ):
+                col_a, col_b = st.columns([1, 2])
+
+                with col_a:
+                    # 交通
+                    transport = day_plan.get("transport", {})
+                    if transport:
+                        t = transport.get("outbound", {})
+                        if t:
+                            if t.get("train_no"):
+                                st.markdown(
+                                    f"🚄 **火车**: {t.get('train_no')} "
+                                    f"{t.get('train_type','')} ¥{t.get('price', 0)}"
+                                )
+                            elif t.get("flight_no"):
+                                st.markdown(
+                                    f"✈️ **航班**: {t.get('flight_no')} "
+                                    f"{t.get('airline','')} ¥{t.get('price', 0)}"
+                                )
+
+                    # 住宿
+                    hotel = day_plan.get("hotel", {})
+                    if hotel:
+                        st.markdown(
+                            f"🏨 **酒店**: {hotel.get('name','未知')} "
+                            f"{hotel.get('star','')}星 ¥{hotel.get('price', 0)}/晚"
+                        )
+                    elif day_plan.get("day") == len(itinerary):
+                        st.markdown("🏨 **住宿**: 行程最后一天（无需住宿）")
+
+                with col_b:
+                    # 景点
+                    morning = day_plan.get("morning", {})
+                    afternoon = day_plan.get("afternoon", {})
+
+                    if morning.get("attraction"):
+                        a = morning["attraction"]
+                        st.markdown(
+                            f"🌅 **上午**: {a.get('name','')} "
+                            f"⭐{a.get('rating','')} ¥{a.get('ticket_price', 0)}"
+                        )
+
+                    if afternoon.get("attraction"):
+                        a = afternoon["attraction"]
+                        st.markdown(
+                            f"🌇 **下午**: {a.get('name','')} "
+                            f"⭐{a.get('rating','')} ¥{a.get('ticket_price', 0)}"
+                        )
+
+                    # 餐食
+                    meals = day_plan.get("meals", {})
+                    meal_lines = []
+                    for meal_name, meal in meals.items():
+                        if meal:
+                            meal_lines.append(
+                                f"{meal_name}: {meal.get('name','')} "
+                                f"({meal.get('cuisine','')}) "
+                                f"¥{meal.get('price_per_person', 0)}"
+                            )
+                    if meal_lines:
+                        st.markdown("🍽️ **餐食**: " + " | ".join(meal_lines))
+
+        # 约束检查
+        st.divider()
+        st.subheader("🔍 约束满足情况")
+
+        col1, col2, col3, col4 = st.columns(4)
+        checks = [
+            ("预算", constraint_check.get("budget_ok", False)),
+            ("饮食", constraint_check.get("dietary_ok", False)),
+            ("酒店", constraint_check.get("hotel_star_ok", False)),
+            ("交通", constraint_check.get("transport_ok", False)),
+        ]
+        for col, (name, ok) in zip([col1, col2, col3, col4], checks):
+            with col:
+                if ok:
+                    st.success(f"✅ {name} 满足")
+                else:
+                    st.warning(f"⚠️ {name} 警告")
+
+        warnings = constraint_check.get("warnings", [])
+        if warnings:
+            with st.expander("⚠️ 查看警告详情"):
+                for w in warnings:
+                    st.warning(w)
+
+        # 预算表格
+        st.divider()
+        st.subheader("💰 预算明细")
+        cat_details = budget_summary.get("category_details", {})
+        if cat_details:
+            import pandas as pd
+
+            rows = []
+            for cat, detail in cat_details.items():
+                rows.append({
+                    "类别": cat,
+                    "分配(元)": detail.get("allocated", 0),
+                    "已花(元)": detail.get("spent", 0),
+                    "剩余(元)": detail.get("remaining", 0),
+                    "利用率(%)": detail.get("utilization_pct", 0),
+                    "超支": "⚠️ 是" if detail.get("over_budget") else "否",
+                })
+            df = pd.DataFrame(rows)
+            st.dataframe(df, use_container_width=True, hide_index=True)
+    else:
+        st.info(
+            "ℹ️ 暂无行程规划结果，请先在「📝 新规划」中输入需求，"
+            "等待 Agent 规划完成后切回此标签页查看。"
+        )
+
+
+# ── Tab 3: 推理链路 ──────────────────────────────────────────────
+with tab_trace:
+    if st.session_state.current_plan:
+        itinerary = st.session_state.current_plan.get("itinerary", [])
+
+        for day_plan in itinerary:
+            with st.expander(f"🧠 第 {day_plan['day']} 天 推理链路"):
+                trace = day_plan.get("react_trace", [])
+                if not trace:
+                    st.info("（无推理链路记录）")
+                else:
+                    for entry in trace:
+                        step = entry.get("step", "?")
+                        thought = entry.get("thought", "")
+                        action = entry.get("action", "")
+                        obs = entry.get("observation", "")
+
+                        st.markdown(f"**Step {step}**")
+                        col1, col2 = st.columns([1, 2])
+                        with col1:
+                            st.markdown(f"💭 **Thought**: {thought[:200]}")
+                            st.markdown(f"🎯 **Action**: `{action[:100]}`")
+                        with col2:
+                            if obs:
+                                st.markdown(
+                                    f"👁️ **Observation**: `{str(obs)[:200]}`"
+                                )
+                        st.divider()
+    else:
+        st.info("ℹ️ 暂无推理链路记录，先去「📝 新规划」生成一次行程吧。")
+
+
+# ── 预算图表（侧边栏实时显示）─────────────────────────────────────────
+if st.session_state.current_plan:
+    budget_summary = st.session_state.current_plan.get("budget_summary", {})
+    by_category = budget_summary.get("by_category", {})
+
+    if by_category:
+        try:
+            import plotly.express as px
+
+            with st.sidebar:
+                st.divider()
+                st.markdown("### 📊 预算分布")
+
+                fig = px.pie(
+                    names=list(by_category.keys()),
+                    values=list(by_category.values()),
+                    hole=0.4,
+                    title="预算使用分布",
+                )
+                fig.update_layout(
+                    margin=dict(t=30, b=0, l=0, r=0),
+                    font_size=12,
+                    showlegend=True,
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+                # 预算进度条
+                total = budget_summary.get("total_budget", 1)
+                spent = budget_summary.get("total_spent", 0)
+                if total > 0:
+                    progress_val = min(spent / total, 1.0)
+                    st.progress(
+                        progress_val,
+                        text=f"已用 ¥{spent:.0f} / ¥{total:.0f}",
+                    )
+        except ImportError:
+            pass  # plotly 未安装时静默跳过

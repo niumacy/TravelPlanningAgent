@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>TravelAgent · 视觉稿 2 — 行程详情页</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+    :root {
+        --primary: #6366F1;
+        --primary-50: #EEF2FF;
+        --primary-100: #E0E7FF;
+        --primary-500: #6366F1;
+        --primary-600: #4F46E5;
+        --primary-700: #4338CA;
+        --indigo-1: #818CF8;
+        --indigo-2: #A5B4FC;
+        --indigo-3: #C7D2FE;
+        --indigo-4: #E0E7FF;
+
+        --success: #10B981;
+        --success-50: #ECFDF5;
+        --warning: #F59E0B;
+        --warning-50: #FFFBEB;
+        --error: #EF4444;
+
+        --bg: #FAFBFC;
+        --surface: #FFFFFF;
+        --surface-2: #F9FAFB;
+        --text-1: #111827;
+        --text-2: #374151;
+        --text-3: #6B7280;
+        --text-4: #9CA3AF;
+        --border: #E5E7EB;
+        --border-strong: #D1D5DB;
+
+        --radius: 12px;
+        --radius-sm: 8px;
+        --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+        --shadow-md: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
+
+        --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        font-family: var(--font-sans);
+        background: var(--bg);
+        color: var(--text-1);
+        -webkit-font-smoothing: antialiased;
+        min-height: 100vh;
+        padding: 24px 32px;
+    }
+
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    /* === Header Bar === */
+    .header {
+        display: flex; align-items: center; justify-content: space-between;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 12px 20px; margin-bottom: 24px;
+        box-shadow: var(--shadow-sm);
+    }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+        width: 36px; height: 36px;
+        background: linear-gradient(135deg, var(--primary-500), var(--primary-700));
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        color: white; font-size: 18px;
+    }
+    .brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+    .brand-tag {
+        font-size: 12px; color: var(--text-3);
+        padding: 2px 8px; background: var(--bg);
+        border-radius: 999px; margin-left: 8px;
+    }
+    .header-tabs {
+        display: flex; gap: 4px; background: var(--bg);
+        padding: 4px; border-radius: 10px;
+    }
+    .header-tab {
+        padding: 6px 14px; font-size: 13px; font-weight: 500;
+        color: var(--text-3); border-radius: 6px;
+    }
+    .header-tab:not(.active) { color: var(--text-3); }
+    .header-tab.active {
+        background: var(--surface); color: var(--text-1);
+        box-shadow: var(--shadow-sm);
+    }
+
+    /* === Page header === */
+    .page-header { margin-bottom: 24px; }
+    .page-title {
+        font-size: 28px; font-weight: 700;
+        letter-spacing: -0.025em; line-height: 1.2;
+        margin-bottom: 8px;
+        display: flex; align-items: center; gap: 12px;
+    }
+    .page-subtitle {
+        font-size: 15px; color: var(--text-3);
+    }
+
+    /* === Card === */
+    .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: var(--shadow-sm);
+    }
+    .card-header {
+        display: flex; align-items: center; gap: 10px;
+        margin-bottom: 16px; padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+    }
+    .card-title {
+        font-size: 16px; font-weight: 600;
+        letter-spacing: -0.01em; flex: 1;
+    }
+    .card-tag {
+        font-size: 12px; color: var(--text-3);
+        padding: 3px 10px; background: var(--surface-2);
+        border-radius: 999px;
+    }
+
+    /* === Metric Grid === */
+    .metric-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+    }
+    .metric {
+        padding: 16px;
+        background: var(--surface-2);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        position: relative;
+    }
+    .metric-label {
+        font-size: 12px; color: var(--text-3);
+        text-transform: uppercase; letter-spacing: 0.05em;
+        font-weight: 500; margin-bottom: 8px;
+    }
+    .metric-value {
+        font-size: 26px; font-weight: 700;
+        color: var(--text-1); line-height: 1.1;
+        font-feature-settings: 'tnum';
+        letter-spacing: -0.02em;
+    }
+    .metric-value.primary { color: var(--primary-600); }
+    .metric-value.success { color: var(--success); }
+    .metric-delta {
+        margin-top: 6px;
+        font-size: 11px; color: var(--text-3);
+        display: flex; align-items: center; gap: 4px;
+    }
+
+    /* === Day Card === */
+    .day-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 16px;
+        box-shadow: var(--shadow-sm);
+        overflow: hidden;
+    }
+    .day-card-header {
+        display: flex; align-items: center; gap: 14px;
+        padding: 18px 24px;
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--border);
+    }
+    .day-number {
+        width: 44px; height: 44px;
+        background: linear-gradient(135deg, var(--primary-500), var(--primary-700));
+        color: white; border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 14px; font-weight: 700;
+        box-shadow: 0 2px 4px rgba(99, 102, 241, 0.2);
+    }
+    .day-info { flex: 1; }
+    .day-title {
+        font-size: 16px; font-weight: 600;
+        color: var(--text-1); margin-bottom: 2px;
+    }
+    .day-date {
+        font-size: 13px; color: var(--text-3);
+        font-feature-settings: 'tnum';
+    }
+    .day-cost {
+        font-size: 14px; font-weight: 600;
+        color: var(--text-2);
+        font-feature-settings: 'tnum';
+    }
+    .day-cost strong { color: var(--primary-600); }
+
+    .day-body {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: 0;
+    }
+    .day-col {
+        padding: 20px 24px;
+    }
+    .day-col + .day-col {
+        border-left: 1px solid var(--border);
+    }
+    .day-section {
+        padding: 12px 0;
+        border-bottom: 1px dashed var(--border);
+    }
+    .day-section:last-child { border-bottom: none; }
+    .section-label {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 11px; font-weight: 600;
+        text-transform: uppercase; letter-spacing: 0.06em;
+        color: var(--text-3); margin-bottom: 8px;
+    }
+    .section-icon {
+        width: 22px; height: 22px;
+        background: var(--surface-2);
+        border-radius: 6px;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 12px;
+    }
+    .section-icon.transport { background: var(--primary-50); }
+    .section-icon.hotel { background: #FEF3C7; }
+    .section-icon.morning { background: #FEF3C7; }
+    .section-icon.afternoon { background: #E0E7FF; }
+    .section-icon.meal { background: #ECFDF5; }
+
+    .item-name {
+        font-size: 14px; font-weight: 500;
+        color: var(--text-1); margin-bottom: 4px;
+    }
+    .item-meta {
+        font-size: 12px; color: var(--text-3);
+        display: flex; align-items: center; gap: 6px;
+        flex-wrap: wrap;
+    }
+    .pill {
+        display: inline-flex; align-items: center; gap: 3px;
+        padding: 2px 8px;
+        background: var(--surface-2);
+        border-radius: 999px;
+        font-size: 11px; font-weight: 500;
+        color: var(--text-2);
+    }
+    .pill.rating { background: var(--primary-50); color: var(--primary-700); }
+    .pill.price { background: var(--success-50); color: var(--success); }
+    .pill.star { background: #FEF3C7; color: #B45309; }
+
+    /* === Constraints === */
+    .constraint-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+    .constraint {
+        padding: 14px 16px;
+        border-radius: var(--radius-sm);
+        border: 1px solid;
+        display: flex; align-items: center; gap: 10px;
+    }
+    .constraint.ok {
+        background: var(--success-50);
+        border-color: #A7F3D0;
+    }
+    .constraint.warn {
+        background: var(--warning-50);
+        border-color: #FDE68A;
+    }
+    .constraint-icon {
+        width: 28px; height: 28px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 13px; flex-shrink: 0;
+    }
+    .constraint.ok .constraint-icon {
+        background: var(--success); color: white;
+    }
+    .constraint.warn .constraint-icon {
+        background: var(--warning); color: white;
+    }
+    .constraint-text {
+        font-size: 13px; font-weight: 500;
+        color: var(--text-1);
+    }
+
+    /* === Budget Table === */
+    table {
+        width: 100%; border-collapse: collapse;
+        font-size: 13px;
+    }
+    th {
+        text-align: left;
+        padding: 10px 14px;
+        background: var(--surface-2);
+        color: var(--text-3);
+        font-size: 11px; font-weight: 600;
+        text-transform: uppercase; letter-spacing: 0.05em;
+        border-bottom: 1px solid var(--border);
+    }
+    th:first-child { border-top-left-radius: 8px; }
+    th:last-child { border-top-right-radius: 8px; }
+    td {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-1);
+        font-feature-settings: 'tnum';
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:nth-child(even) td { background: var(--surface-2); }
+    .progress {
+        width: 100%; height: 6px;
+        background: var(--border);
+        border-radius: 999px; overflow: hidden;
+        position: relative;
+    }
+    .progress-bar {
+        height: 100%; border-radius: 999px;
+        background: var(--success);
+    }
+    .progress-bar.warn { background: var(--warning); }
+    .progress-bar.over { background: var(--error); }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- ============ HEADER ============ -->
+    <div class="header">
+        <div class="header-left">
+            <div class="brand-icon">✈</div>
+            <div class="brand-name">TravelAgent</div>
+            <span class="brand-tag">智能差旅规划</span>
+        </div>
+        <div class="header-tabs">
+            <div class="header-tab">📝 新规划</div>
+            <div class="header-tab active">📋 行程详情</div>
+            <div class="header-tab">🧠 推理链路</div>
+        </div>
+        <div></div>
+    </div>
+
+    <!-- ============ PAGE HEADER ============ -->
+    <div class="page-header">
+        <h1 class="page-title">📋 行程详情</h1>
+        <p class="page-subtitle">云南 · 6 天 5 晚 · 2026-07-15 → 2026-07-20 · 来自需求「7月云南自然风光」</p>
+    </div>
+
+    <!-- ============ 概览指标 ============ -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">📊 行程概览</span>
+            <span class="card-tag">实时计算</span>
+        </div>
+
+        <div class="metric-grid">
+            <div class="metric">
+                <div class="metric-label">旅行天数</div>
+                <div class="metric-value">6 天</div>
+                <div class="metric-delta">7月15日 — 7月20日</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">总花费</div>
+                <div class="metric-value primary">¥6,820</div>
+                <div class="metric-delta">↓ 比预算节省 ¥1,180</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">预算余额</div>
+                <div class="metric-value success">¥1,180</div>
+                <div class="metric-delta">14.8% 结余</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">预算使用率</div>
+                <div class="metric-value">85.3%</div>
+                <div class="metric-delta">健康区间</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 每日行程 Day 1 ============ -->
+    <div class="day-card">
+        <div class="day-card-header">
+            <div class="day-number">D1</div>
+            <div class="day-info">
+                <div class="day-title">北京 → 昆明 · 抵达与适应</div>
+                <div class="day-date">2026-07-15 · 周三</div>
+            </div>
+            <div class="day-cost">当日花费 <strong>¥1,580</strong></div>
+        </div>
+
+        <div class="day-body">
+            <!-- 左栏：交通 + 住宿 -->
+            <div class="day-col">
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon transport">🚄</span>
+                        交通
+                    </div>
+                    <div class="item-name">G101 高铁 · 二等座</div>
+                    <div class="item-meta">
+                        <span class="pill">06:36 → 18:24</span>
+                        <span class="pill price">¥553</span>
+                    </div>
+                </div>
+
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon hotel">🏨</span>
+                        住宿
+                    </div>
+                    <div class="item-name">昆明饭店</div>
+                    <div class="item-meta">
+                        <span class="pill star">5 星</span>
+                        <span class="pill">市中心</span>
+                        <span class="pill price">¥680 / 晚</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右栏：景点 + 餐食 -->
+            <div class="day-col">
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon morning">🌅</span>
+                        上午 · 抵达
+                    </div>
+                    <div class="item-meta">
+                        <span style="color: var(--text-3); font-size: 12px;">上午在高铁上，无景点安排</span>
+                    </div>
+                </div>
+
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon afternoon">🌇</span>
+                        下午
+                    </div>
+                    <div class="item-name">翠湖公园</div>
+                    <div class="item-meta">
+                        <span class="pill rating">⭐ 4.5</span>
+                        <span class="pill">免费</span>
+                        <span class="pill">2 小时</span>
+                    </div>
+                </div>
+
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon meal">🍽️</span>
+                        餐食
+                    </div>
+                    <div class="item-name">晚饭 · 建新园 · 过桥米线</div>
+                    <div class="item-meta">
+                        <span class="pill">云南菜</span>
+                        <span class="pill price">¥45 / 人</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 每日行程 Day 2 ============ -->
+    <div class="day-card">
+        <div class="day-card-header">
+            <div class="day-number">D2</div>
+            <div class="day-info">
+                <div class="day-title">石林一日游</div>
+                <div class="day-date">2026-07-16 · 周四</div>
+            </div>
+            <div class="day-cost">当日花费 <strong>¥980</strong></div>
+        </div>
+
+        <div class="day-body">
+            <div class="day-col">
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon hotel">🏨</span>
+                        住宿（续住）
+                    </div>
+                    <div class="item-name">昆明饭店</div>
+                    <div class="item-meta">
+                        <span class="pill star">5 星</span>
+                        <span class="pill price">¥680 / 晚</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="day-col">
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon morning">🌅</span>
+                        上午
+                    </div>
+                    <div class="item-name">石林风景区</div>
+                    <div class="item-meta">
+                        <span class="pill rating">⭐ 4.8</span>
+                        <span class="pill price">¥175</span>
+                        <span class="pill">半日游</span>
+                    </div>
+                </div>
+
+                <div class="day-section">
+                    <div class="section-label">
+                        <span class="section-icon afternoon">🌇</span>
+                        下午
+                    </div>
+                    <div class="item-name">滇池海埂大坝</div>
+                    <div class="item-meta">
+                        <span class="pill rating">⭐ 4.6</span>
+                        <span class="pill">免费</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 约束检查 ============ -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">🔍 约束满足情况</span>
+        </div>
+
+        <div class="constraint-grid">
+            <div class="constraint ok">
+                <div class="constraint-icon">✓</div>
+                <div class="constraint-text">预算 满足</div>
+            </div>
+            <div class="constraint ok">
+                <div class="constraint-icon">✓</div>
+                <div class="constraint-text">饮食 满足</div>
+            </div>
+            <div class="constraint ok">
+                <div class="constraint-icon">✓</div>
+                <div class="constraint-text">酒店 满足</div>
+            </div>
+            <div class="constraint warn">
+                <div class="constraint-icon">!</div>
+                <div class="constraint-text">交通 有 1 项提示</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ 预算明细 ============ -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">💰 预算明细</span>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>类别</th>
+                    <th>分配</th>
+                    <th>已花</th>
+                    <th>剩余</th>
+                    <th style="width: 30%;">利用率</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>🚄 交通</td>
+                    <td>¥2,000</td>
+                    <td>¥1,553</td>
+                    <td>¥447</td>
+                    <td><div class="progress"><div class="progress-bar" style="width: 77.6%"></div></div></td>
+                </tr>
+                <tr>
+                    <td>🏨 住宿</td>
+                    <td>¥3,000</td>
+                    <td>¥2,720</td>
+                    <td>¥280</td>
+                    <td><div class="progress"><div class="progress-bar" style="width: 90.7%"></div></div></td>
+                </tr>
+                <tr>
+                    <td>🎫 景点</td>
+                    <td>¥1,500</td>
+                    <td>¥1,275</td>
+                    <td>¥225</td>
+                    <td><div class="progress"><div class="progress-bar" style="width: 85.0%"></div></div></td>
+                </tr>
+                <tr>
+                    <td>🍽️ 餐饮</td>
+                    <td>¥1,200</td>
+                    <td>¥972</td>
+                    <td>¥228</td>
+                    <td><div class="progress"><div class="progress-bar" style="width: 81.0%"></div></div></td>
+                </tr>
+                <tr>
+                    <td>🎁 其他</td>
+                    <td>¥300</td>
+                    <td>¥300</td>
+                    <td>¥0</td>
+                    <td><div class="progress"><div class="progress-bar warn" style="width: 100%"></div></div></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+</body>
+</html>
